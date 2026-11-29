@@ -120,7 +120,9 @@ const KEY = "grocery-shop-aid.v1";
 const clone = o => JSON.parse(JSON.stringify(o));
 const state = Object.assign({ store: STORES[0].id, tab: "plan", lists: {}, custom: {}, stores: clone(STORES) },
   JSON.parse(localStorage.getItem(KEY) || "{}"));
-if (!state.stores.some(s => s.id === state.store)) state.store = state.stores[0].id;
+function defaultId() { return (state.stores.find(s => s.isDefault) || state.stores[0]).id; }
+let firstPull = true;                 // the app opens at the household's default store
+state.store = defaultId();
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 const $ = s => document.querySelector(s);
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
@@ -151,13 +153,14 @@ async function pull() {
       if (status) (lists[st] ||= {})[keyOf(aisle, name)] = { aisle, name, done: status === "done", qty: parseFloat(qty) || 1, unit: unit || "", detail: detail || "" };
       if (cu === "1") ((custom[st] ||= {})[aisle] ||= []).push(name);
     }
-    const before = JSON.stringify([state.lists, state.custom, state.stores]);
+    const before = JSON.stringify([state.lists, state.custom, state.stores]), prevStore = state.store;
     state.lists = lists; state.custom = custom;
     if (stores && storesAt > (state.storesAt || "")) {          // newer stores on the sheet: adopt them
       state.stores = stores; state.storesAt = storesAt; ensureColors();
       if (!state.stores.some(s => s.id === state.store)) state.store = state.stores[0].id;
     } else if (!stores && stripStores(state.stores) !== stripStores(STORES)) syncStores();   // seed the sheet from edited local stores
-    if (JSON.stringify([lists, custom, state.stores]) !== before && !document.activeElement?.matches("input,textarea") && state.tab !== "manage") { save(); render(); }
+    if (firstPull) { firstPull = false; state.store = defaultId(); }
+    if (JSON.stringify([lists, custom, state.stores]) !== before || state.store !== prevStore && !document.activeElement?.matches("input,textarea") && state.tab !== "manage") { save(); render(); }
     setStatus("ok");
   } catch (e) { setStatus("offline"); }
 }
@@ -343,7 +346,7 @@ function renderStoreList() {
     <form id="addStore"><input type="text" placeholder="Store name">
     <label>Aisles</label><select id="copyFrom" style="width:100%;padding:9px;border-radius:8px;border:1px solid var(--line)"><option value="">Start empty</option>${state.stores.map(x => `<option value="${x.id}">Copy aisles from ${esc(x.name)}</option>`).join("")}</select>
     <div class="actions"><button class="btn">Add store</button></div></form></section>
-    <section class="aisle">${state.stores.map(x => `<div class="storecard" data-id="${x.id}" style="${x.id !== state.stores[0].id ? "border-top:1px solid var(--line)" : ""}"><span class="dot" style="background:${x.color}"></span><span class="n">${esc(x.name)}<small>${x.aisles.length} aisles</small></span>${x.id === state.store ? '<span class="pill">Shopping here</span>' : ""}<span style="color:var(--mute)">›</span></div>`).join("")}</section>
+    <section class="aisle">${state.stores.map(x => `<div class="storecard" data-id="${x.id}" style="${x.id !== state.stores[0].id ? "border-top:1px solid var(--line)" : ""}"><span class="dot" style="background:${x.color}"></span><span class="n">${esc(x.name)}<small>${x.aisles.length} aisles${x.id === defaultId() ? " · default" : ""}</small></span>${x.id === state.store ? '<span class="pill">Shopping here</span>' : ""}<span style="color:var(--mute)">›</span></div>`).join("")}</section>
     <div class="actions" style="justify-content:center;margin:16px 0"><button class="btn danger" id="reset">Reset stores to original sheet data</button></div>`;
   $("#app").innerHTML = html;
   document.querySelectorAll(".storecard").forEach(c => c.onclick = () => { editStore = c.dataset.id; render(); window.scrollTo(0, 0); });
@@ -368,6 +371,7 @@ function renderStoreEditor() {
     <div class="swatches">${PALETTE.map(c => `<button type="button" data-c="${c}" class="${c === st.color ? "on" : ""}" style="background:${c}" aria-label="${c}"></button>`).join("")}<input type="color" id="colorPick" value="${st.color}" aria-label="Custom color"></div>
     <div class="actions">
       ${st.id !== state.store ? `<button class="btn" id="useStore">Shop at this store</button>` : ""}
+      ${st.id !== defaultId() ? `<button class="btn" id="mkDefault">Make default store</button>` : `<span class="pill">Default store</span>`}
       <button class="btn danger" id="delStore" ${state.stores.length < 2 ? "disabled" : ""}>Delete this store</button>
     </div></section>
     <p style="color:var(--mute);margin:4px 2px 10px">Aisles are listed in walking order. Items: one per line.</p>`;
@@ -387,6 +391,7 @@ function renderStoreEditor() {
   const setColor = c => { st.color = c; saveStores(); applyTheme(); refreshStoreChip(); render(); };
   document.querySelectorAll(".swatches button").forEach(b => b.onclick = () => setColor(b.dataset.c));
   $("#colorPick").onchange = e => setColor(e.target.value);
+  const mk = $("#mkDefault"); if (mk) mk.onclick = () => { state.stores.forEach(x => x.isDefault = x.id === st.id); saveStores(); render(); };
   const use = $("#useStore"); if (use) use.onclick = () => { state.store = st.id; save(); refreshStoreChip(); render(); };
   $("#delStore").onclick = () => {
     if (!confirm(`Delete “${st.name}” and its list?`)) return;
