@@ -25,6 +25,7 @@
   .storecard { display:flex; align-items:center; gap:12px; padding:14px; cursor:pointer; }
   .storecard .n { flex:1; font-size:18px; font-weight:600; } .storecard small { color:var(--mute); display:block; font-weight:400; font-size:13px; }
   .storecard .pill { background:var(--g); color:#fff; border-radius:999px; font-size:12px; padding:2px 9px; }
+  .dbadge { display:inline-block; background:#fff3cd; color:#7a5800; border:1px solid #f0c040; border-radius:999px; font-size:11px; font-weight:700; padding:1px 8px; margin-left:8px; vertical-align:middle; white-space:nowrap; }
   .back { border:0; background:none; color:var(--g); font-size:16px; font-weight:600; padding:4px 0 10px; }
   nav { display:flex; margin-top:8px; gap:6px; }
   nav button { flex:1; padding:9px; border:0; border-radius:8px; background:rgba(255,255,255,.18); color:#fff; font-weight:600; }
@@ -120,6 +121,7 @@ const KEY = "grocery-shop-aid.v1";
 const clone = o => JSON.parse(JSON.stringify(o));
 const state = Object.assign({ store: STORES[0].id, tab: "plan", lists: {}, custom: {}, stores: clone(STORES) },
   JSON.parse(localStorage.getItem(KEY) || "{}"));
+const DBADGE = `<span class="dbadge">★ Default</span>`;
 function defaultId() { return (state.stores.find(s => s.isDefault) || state.stores[0]).id; }
 let firstPull = true;                 // the app opens at the household's default store
 state.store = defaultId();
@@ -320,10 +322,10 @@ function dropListEntries(pred) {
 let editStore = null; // id of the store open in the Stores editor (UI only)
 function refreshStoreChip() {
   const st = store();
-  $("#storeChip").innerHTML = `<span class="dot" style="background:${st.color}"></span><span class="n">${esc(st.name)}</span><span>▾</span>`;
+  $("#storeChip").innerHTML = `<span class="dot" style="background:${st.color}"></span><span class="n">${esc(st.name)}</span>${st.id === defaultId() ? "<span style='color:#f0b400'>★</span>" : ""}<span>▾</span>`;
 }
 function openPicker() {
-  $("#pickList").innerHTML = state.stores.map(s => `<button class="prow" data-id="${s.id}"><span class="dot" style="background:${s.color}"></span><span class="n">${esc(s.name)}</span>${s.id === state.store ? '<span class="chk">✓</span>' : ""}</button>`).join("") +
+  $("#pickList").innerHTML = state.stores.map(s => `<button class="prow" data-id="${s.id}"><span class="dot" style="background:${s.color}"></span><span class="n">${esc(s.name)}${s.id === defaultId() ? DBADGE : ""}</span>${s.id === state.store ? '<span class="chk">✓</span>' : ""}</button>`).join("") +
     `<button class="prow" data-manage="1"><span class="n" style="color:var(--g)">⚙ Manage stores…</span></button>`;
   $("#pickBg").classList.add("open");
 }
@@ -346,7 +348,7 @@ function renderStoreList() {
     <form id="addStore"><input type="text" placeholder="Store name">
     <label>Aisles</label><select id="copyFrom" style="width:100%;padding:9px;border-radius:8px;border:1px solid var(--line)"><option value="">Start empty</option>${state.stores.map(x => `<option value="${x.id}">Copy aisles from ${esc(x.name)}</option>`).join("")}</select>
     <div class="actions"><button class="btn">Add store</button></div></form></section>
-    <section class="aisle">${state.stores.map(x => `<div class="storecard" data-id="${x.id}" style="${x.id !== state.stores[0].id ? "border-top:1px solid var(--line)" : ""}"><span class="dot" style="background:${x.color}"></span><span class="n">${esc(x.name)}<small>${x.aisles.length} aisles${x.id === defaultId() ? " · default" : ""}</small></span>${x.id === state.store ? '<span class="pill">Shopping here</span>' : ""}<span style="color:var(--mute)">›</span></div>`).join("")}</section>
+    <section class="aisle">${state.stores.map(x => `<div class="storecard" data-id="${x.id}" style="${x.id !== state.stores[0].id ? "border-top:1px solid var(--line)" : ""}"><span class="dot" style="background:${x.color}"></span><span class="n">${esc(x.name)}${x.id === defaultId() ? DBADGE : ""}<small>${x.aisles.length} aisles</small></span>${x.id === state.store ? '<span class="pill">Shopping here</span>' : ""}<span style="color:var(--mute)">›</span></div>`).join("")}</section>
     <div class="actions" style="justify-content:center;margin:16px 0"><button class="btn danger" id="reset">Reset stores to original sheet data</button></div>`;
   $("#app").innerHTML = html;
   document.querySelectorAll(".storecard").forEach(c => c.onclick = () => { editStore = c.dataset.id; render(); window.scrollTo(0, 0); });
@@ -371,7 +373,7 @@ function renderStoreEditor() {
     <div class="swatches">${PALETTE.map(c => `<button type="button" data-c="${c}" class="${c === st.color ? "on" : ""}" style="background:${c}" aria-label="${c}"></button>`).join("")}<input type="color" id="colorPick" value="${st.color}" aria-label="Custom color"></div>
     <div class="actions">
       ${st.id !== state.store ? `<button class="btn" id="useStore">Shop at this store</button>` : ""}
-      ${st.id !== defaultId() ? `<button class="btn" id="mkDefault">Make default store</button>` : `<span class="pill">Default store</span>`}
+      ${st.id !== defaultId() ? `<button class="btn" id="mkDefault">Make default store</button>` : `<span class="dbadge">★ Default</span>`}
       <button class="btn danger" id="delStore" ${state.stores.length < 2 ? "disabled" : ""}>Delete this store</button>
     </div></section>
     <p style="color:var(--mute);margin:4px 2px 10px">Aisles are listed in walking order. Items: one per line.</p>`;
