@@ -144,19 +144,41 @@ function setStatus(t) { $("#sync").textContent = t === "ok" ? "● synced" : t =
 async function pull() {
   if (!window.API_URL || pending) return;
   try {
-    const r = await fetch(API_URL); const { rows } = await r.json();
+    const r = await fetch(API_URL); const j = await r.json(), rows = j.rows, stores = j.stores, storesAt = j.storesAt;
     if (pending) return;
     const lists = {}, custom = {};
     for (const [st, aisle, name, status, cu, qty, unit, detail] of rows) {
       if (status) (lists[st] ||= {})[keyOf(aisle, name)] = { aisle, name, done: status === "done", qty: parseFloat(qty) || 1, unit: unit || "", detail: detail || "" };
       if (cu === "1") ((custom[st] ||= {})[aisle] ||= []).push(name);
     }
-    const before = JSON.stringify([state.lists, state.custom]);
+    const before = JSON.stringify([state.lists, state.custom, state.stores]);
     state.lists = lists; state.custom = custom;
-    if (JSON.stringify([lists, custom]) !== before && !document.activeElement?.matches("input,textarea") && state.tab !== "manage") { save(); render(); }
+    if (stores && storesAt > (state.storesAt || "")) {          // newer stores on the sheet: adopt them
+      state.stores = stores; state.storesAt = storesAt; ensureColors();
+      if (!state.stores.some(s => s.id === state.store)) state.store = state.stores[0].id;
+    } else if (!stores && stripStores(state.stores) !== stripStores(STORES)) syncStores();   // seed the sheet from edited local stores
+    if (JSON.stringify([lists, custom, state.stores]) !== before && !document.activeElement?.matches("input,textarea") && state.tab !== "manage") { save(); render(); }
     setStatus("ok");
   } catch (e) { setStatus("offline"); }
 }
+const stripStores = a => JSON.stringify(a.map(x => ({ id: x.id, name: x.name, aisles: x.aisles })));
+function syncStores() {
+  state.storesAt = new Date().toISOString();
+  const rows = [];
+  for (const st of state.stores) {
+    const seen = new Set();
+    for (const it of Object.values(state.lists[st.id] || {})) {
+      seen.add(keyOf(it.aisle, it.name));
+      const cu = ((state.custom[st.id] || {})[it.aisle] || []).includes(it.name) ? "1" : "";
+      rows.push([st.id, it.aisle, it.name, it.done ? "done" : "needed", cu, it.qty, it.unit, it.detail]);
+    }
+    for (const [aisle, names] of Object.entries(state.custom[st.id] || {}))
+      for (const n of names) if (!seen.has(keyOf(aisle, n))) rows.push([st.id, aisle, n, "", "1", 1, "", ""]);
+  }
+  send({ op: "setStores", stores: state.stores, at: state.storesAt });
+  send({ op: "replaceAll", rows });
+}
+const saveStores = () => { save(); syncStores(); };
 const st_ = () => state.store;
 const status = i => i.done ? "done" : "needed";
 
@@ -329,12 +351,12 @@ function renderStoreList() {
     e.preventDefault(); const v = e.target.querySelector("input[type=text]").value.trim(); if (!v) return;
     const src = state.stores.find(x => x.id === $("#copyFrom").value);
     const ns = { id: "s" + Date.now().toString(36), name: v, aisles: src ? src.aisles.map(a => ({ name: a.name, items: itemsOf(a, src.id).slice() })) : [] };
-    state.stores.push(ns); ensureColors(); editStore = ns.id; save(); render(); window.scrollTo(0, 0);
+    state.stores.push(ns); ensureColors(); editStore = ns.id; saveStores(); render(); window.scrollTo(0, 0);
   };
   $("#reset").onclick = () => {
     if (!confirm("Replace all stores and aisles with the original sheet data? Your lists will be cleared.")) return;
     state.stores = clone(STORES); ensureColors(); state.lists = {}; state.custom = {}; state.store = state.stores[0].id; editStore = null;
-    save(); render();
+    saveStores(); render();
   };
 }
 function renderStoreEditor() {
@@ -361,8 +383,8 @@ function renderStoreEditor() {
 
   const sl = () => (state.lists[st.id] ||= {});
   $("#back").onclick = () => { editStore = null; render(); window.scrollTo(0, 0); };
-  $("#storeName").onchange = e => { const v = e.target.value.trim(); if (!v) { e.target.value = st.name; return; } st.name = v; save(); refreshStoreChip(); };
-  const setColor = c => { st.color = c; save(); applyTheme(); refreshStoreChip(); render(); };
+  $("#storeName").onchange = e => { const v = e.target.value.trim(); if (!v) { e.target.value = st.name; return; } st.name = v; saveStores(); refreshStoreChip(); };
+  const setColor = c => { st.color = c; saveStores(); applyTheme(); refreshStoreChip(); render(); };
   document.querySelectorAll(".swatches button").forEach(b => b.onclick = () => setColor(b.dataset.c));
   $("#colorPick").onchange = e => setColor(e.target.value);
   const use = $("#useStore"); if (use) use.onclick = () => { state.store = st.id; save(); refreshStoreChip(); render(); };
@@ -372,7 +394,7 @@ function renderStoreEditor() {
     delete state.lists[st.id]; delete state.custom[st.id];
     send({ op: "clear", store: st.id });
     if (state.store === st.id) state.store = state.stores[0].id;
-    editStore = null; save(); refreshStoreChip(); render();
+    editStore = null; saveStores(); refreshStoreChip(); render();
   };
   document.querySelectorAll("section.mgr[data-i]").forEach(sec => {
     const i = +sec.dataset.i, a = st.aisles[i];
@@ -382,13 +404,13 @@ function renderStoreEditor() {
       const old = a.name, l = sl();
       for (const k of Object.keys(l)) if (l[k].aisle === old) { const it = l[k]; delete l[k]; it.aisle = v; l[keyOf(v, it.name)] = it; }
       const c = (state.custom[st.id] ||= {}); if (c[old]) { c[v] = c[old]; delete c[old]; }
-      a.name = v; save();
+      a.name = v; saveStores();
     };
     sec.querySelector(".ai").onchange = e => {
       const lines = uniq(e.target.value.split("\n").map(x => x.trim()).filter(Boolean));
       a.items = lines; (state.custom[st.id] ||= {})[a.name] = [];
       dropListEntries((sid, it) => sid === st.id && it.aisle === a.name && !lines.includes(it.name));
-      e.target.value = lines.join("\n"); save();
+      e.target.value = lines.join("\n"); saveStores();
     };
     sec.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
       const act = b.dataset.act;
@@ -397,13 +419,13 @@ function renderStoreEditor() {
         st.aisles.splice(i, 1); dropListEntries((sid, it) => sid === st.id && it.aisle === a.name);
         delete (state.custom[st.id] || {})[a.name];
       } else { const j = act === "up" ? i - 1 : i + 1; [st.aisles[i], st.aisles[j]] = [st.aisles[j], st.aisles[i]]; }
-      save(); render();
+      saveStores(); render();
     });
   });
   $("#addAisle").onsubmit = e => {
     e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (!v) return;
     if (st.aisles.some(x => x.name.toLowerCase() === v.toLowerCase())) { alert("That aisle already exists."); return; }
-    st.aisles.push({ name: v, items: [] }); save(); render();
+    st.aisles.push({ name: v, items: [] }); saveStores(); render();
     window.scrollTo(0, document.body.scrollHeight);
   };
 }
