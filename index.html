@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e7d32">
+<title>Grocery Shop Aid</title>
+<style>
+  :root { --g:#2e7d32; --bg:#f4f6f4; --card:#fff; --line:#dfe5df; --ink:#1c241c; --mute:#6b786b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--ink); padding-bottom:80px; }
+  header { position:sticky; top:0; z-index:5; background:var(--g); color:#fff; padding:10px 14px; padding-top:max(10px,env(safe-area-inset-top)); }
+  header .row { display:flex; gap:8px; align-items:center; }
+  h1 { font-size:18px; margin:0; flex:1; }
+  select, input[type=text], button { font:inherit; }
+  #storeChip { display:flex; align-items:center; gap:8px; background:#fff; color:var(--ink); border:0; border-radius:999px; padding:8px 14px; font-weight:700; max-width:55%; }
+  #storeChip .dot, .dot { width:14px; height:14px; border-radius:50%; flex:none; box-shadow:0 0 0 2px rgba(0,0,0,.12); }
+  #storeChip span.n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #pickBg { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:20; display:none; align-items:flex-end; }
+  #pickBg.open { display:flex; }
+  #pick { background:#fff; width:100%; max-width:720px; margin:auto; border-radius:18px 18px 0 0; padding:16px 16px max(16px,env(safe-area-inset-bottom)); max-height:80vh; overflow:auto; }
+  #pick h3 { margin:0 0 8px; font-size:18px; }
+  .prow { display:flex; align-items:center; gap:12px; width:100%; padding:14px 8px; border:0; border-top:1px solid var(--line); background:none; font-size:18px; text-align:left; }
+  .prow .n { flex:1; } .prow .chk { color:var(--g); font-weight:700; }
+  .storecard { display:flex; align-items:center; gap:12px; padding:14px; cursor:pointer; }
+  .storecard .n { flex:1; font-size:18px; font-weight:600; } .storecard small { color:var(--mute); display:block; font-weight:400; font-size:13px; }
+  .storecard .pill { background:var(--g); color:#fff; border-radius:999px; font-size:12px; padding:2px 9px; }
+  .back { border:0; background:none; color:var(--g); font-size:16px; font-weight:600; padding:4px 0 10px; }
+  nav { display:flex; margin-top:8px; gap:6px; }
+  nav button { flex:1; padding:9px; border:0; border-radius:8px; background:rgba(255,255,255,.18); color:#fff; font-weight:600; }
+  nav button.on { background:#fff; color:var(--g); }
+  main { padding:12px; max-width:720px; margin:auto; }
+  .aisle { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:12px; overflow:hidden; }
+  .aisle h2 { margin:0; padding:10px 14px; font-size:15px; background:color-mix(in srgb, var(--g) 13%, white); display:flex; justify-content:space-between; }
+  .aisle h2 small { color:var(--mute); font-weight:400; }
+  .items { display:flex; flex-wrap:wrap; gap:8px; padding:12px; }
+  .chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:8px 14px; cursor:pointer; user-select:none; }
+  .chip.sel { background:var(--g); border-color:var(--g); color:#fff; }
+  .chip .x { margin-left:6px; opacity:.7; }
+  .add { display:flex; gap:6px; padding:0 12px 12px; }
+  .add input { flex:1; padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
+  .add button, .btn { padding:8px 14px; border:0; border-radius:8px; background:var(--g); color:#fff; font-weight:600; }
+  .btn.ghost { background:#fff; color:var(--g); border:1px solid var(--g); }
+  #search { width:100%; padding:11px 14px; border:1px solid var(--line); border-radius:10px; margin-bottom:12px; }
+  .shop li { list-style:none; display:flex; align-items:center; gap:12px; padding:14px; border-top:1px solid var(--line); font-size:18px; cursor:pointer; }
+  .shop ul { margin:0; padding:0; }
+  .shop li input { width:24px; height:24px; accent-color:var(--g); }
+  .shop li.done { color:var(--mute); text-decoration:line-through; }
+  .aisle.complete { opacity:.55; }
+  .mgr { padding:12px; }
+  .mgr label { display:block; font-size:13px; color:var(--mute); margin:8px 0 4px; }
+  .mgr input[type=text], .mgr textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .mgr textarea { min-height:110px; resize:vertical; }
+  .mgr h2 .tools { display:flex; gap:4px; }
+  .mgr h2 .tools button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:2px 9px; }
+  .mgr .actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .btn.danger { background:#fff; color:#b3261e; border:1px solid #b3261e; }
+  .chip .badge { margin-left:8px; background:rgba(255,255,255,.25); border-radius:999px; padding:0 7px; font-size:13px; font-weight:700; }
+  .chip .edit { margin-left:6px; padding:0 4px; font-size:16px; }
+  .chip small { opacity:.85; margin-left:5px; }
+  .shop li .t { flex:1; }
+  .shop li .q { font-weight:700; color:var(--g); margin-left:8px; }
+  .shop li .d { display:block; font-size:14px; color:var(--mute); }
+  .shop li.done .q { color:var(--mute); }
+  #sheetBg { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:20; display:none; align-items:flex-end; }
+  #sheetBg.open { display:flex; }
+  #sheet { background:#fff; width:100%; max-width:720px; margin:auto; border-radius:18px 18px 0 0; padding:16px 16px max(16px,env(safe-area-inset-bottom)); max-height:90vh; overflow:auto; }
+  #sheet h3 { margin:0 0 4px; font-size:20px; }
+  #sheet label { display:block; font-size:13px; color:var(--mute); margin:14px 0 6px; }
+  #sheet input[type=text] { width:100%; padding:12px; border:1px solid var(--line); border-radius:10px; font-size:17px; }
+  .stepper { display:flex; gap:10px; align-items:center; }
+  .stepper button { width:52px; height:52px; border-radius:50%; border:1px solid var(--g); background:#fff; color:var(--g); font-size:26px; }
+  .stepper input { width:90px !important; text-align:center; font-size:22px !important; }
+  .opts { display:flex; flex-wrap:wrap; gap:8px; }
+  .opts button { padding:9px 14px; border-radius:999px; border:1px solid var(--line); background:#fff; font-size:15px; }
+  .opts button.on { background:var(--g); color:#fff; border-color:var(--g); }
+  .sheetbtns { display:flex; gap:10px; margin-top:18px; }
+  .sheetbtns .btn { flex:1; padding:14px; font-size:16px; }
+  .swatches { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .swatches button { width:38px; height:38px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 0 1px var(--line); }
+  .swatches button.on { box-shadow:0 0 0 3px var(--ink); }
+  .swatches input[type=color] { width:44px; height:38px; padding:0; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .empty { text-align:center; color:var(--mute); padding:40px 10px; }
+  .bar { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--line); padding:10px 14px max(10px,env(safe-area-inset-bottom)); display:flex; gap:8px; align-items:center; justify-content:space-between; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>🛒 Grocery Shop Aid <small id="sync" style="font-size:12px;font-weight:400;opacity:.8"></small></h1>
+    <button id="storeChip" aria-haspopup="dialog" aria-label="Choose store"></button>
+  </div>
+  <nav>
+    <button id="tabPlan">Build list</button>
+    <button id="tabShop">Shop</button>
+    <button id="tabManage">Stores</button>
+  </nav>
+</header>
+<main id="app"></main>
+<div id="sheetBg"><div id="sheet" role="dialog" aria-modal="true">
+  <h3 id="shName"></h3>
+  <label>Quantity</label>
+  <div class="stepper"><button type="button" id="qMinus" aria-label="Less">−</button><input type="text" inputmode="decimal" id="qVal"><button type="button" id="qPlus" aria-label="More">+</button></div>
+  <div class="opts" id="qQuick" style="margin-top:10px"></div>
+  <label>Unit (optional)</label>
+  <div class="opts" id="uQuick"></div>
+  <input type="text" id="uVal" placeholder="or type a unit" style="margin-top:8px" autocapitalize="none">
+  <label>Details (variety, brand, size…)</label>
+  <input type="text" id="dVal" placeholder="e.g. Macintosh">
+  <div class="opts" id="dQuick" style="margin-top:8px"></div>
+  <div class="sheetbtns"><button type="button" class="btn danger" id="shRemove">Remove</button><button type="button" class="btn" id="shSave">Save</button></div>
+</div></div>
+<div id="pickBg"><div id="pick" role="dialog" aria-modal="true"><h3>Shopping at</h3><div id="pickList"></div></div></div>
+<div class="bar"><span id="count"></span><span><button class="btn ghost" id="clear">Clear list</button></span></div>
+
+<script src="data.js"></script>
+<script src="config.js"></script>
+<script>
+const KEY = "grocery-shop-aid.v1";
+const clone = o => JSON.parse(JSON.stringify(o));
+const state = Object.assign({ store: STORES[0].id, tab: "plan", lists: {}, custom: {}, stores: clone(STORES) },
+  JSON.parse(localStorage.getItem(KEY) || "{}"));
+if (!state.stores.some(s => s.id === state.store)) state.store = state.stores[0].id;
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+
+// list[item-key] = { aisle, name, done }  where key = aisle|name; the list is per store
+const store = () => state.stores.find(s => s.id === state.store);
+const list = () => (state.lists[state.store] ||= {});
+const customOf = (aisle, sid = state.store) => ((state.custom[sid] ||= {})[aisle] ||= []);
+const itemsOf = (a, sid = state.store) => [...a.items, ...customOf(a.name, sid)];
+const keyOf = (a, n) => a + "|" + n;
+
+// ---- shared sync (Google Sheet via Apps Script); falls back to local-only if API_URL is empty ----
+let pending = 0;
+function send(msg) {
+  if (!window.API_URL) return;
+  pending++;
+  fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(msg) })
+    .catch(() => setStatus("offline")).finally(() => { pending--; });
+}
+function setStatus(t) { $("#sync").textContent = t === "ok" ? "● synced" : t === "offline" ? "○ offline" : ""; }
+async function pull() {
+  if (!window.API_URL || pending) return;
+  try {
+    const r = await fetch(API_URL); const { rows } = await r.json();
+    if (pending) return;
+    const lists = {}, custom = {};
+    for (const [st, aisle, name, status, cu, qty, unit, detail] of rows) {
+      if (status) (lists[st] ||= {})[keyOf(aisle, name)] = { aisle, name, done: status === "done", qty: parseFloat(qty) || 1, unit: unit || "", detail: detail || "" };
+      if (cu === "1") ((custom[st] ||= {})[aisle] ||= []).push(name);
+    }
+    const before = JSON.stringify([state.lists, state.custom]);
+    state.lists = lists; state.custom = custom;
+    if (JSON.stringify([lists, custom]) !== before && !document.activeElement?.matches("input,textarea") && state.tab !== "manage") { save(); render(); }
+    setStatus("ok");
+  } catch (e) { setStatus("offline"); }
+}
+const st_ = () => state.store;
+const status = i => i.done ? "done" : "needed";
+
+function push(it, extra) {
+  send(Object.assign({ op: "set", store: st_(), aisle: it.aisle, item: it.name, status: status(it), qty: it.qty, unit: it.unit, detail: it.detail }, extra));
+}
+const newItem = (aisle, name) => ({ aisle, name, done: false, qty: 1, unit: "", detail: "" });
+const qtyLabel = i => [i.qty === 1 && !i.unit ? "" : i.qty, i.unit].filter(x => x !== "").join(" ");
+
+function toggle(aisle, name) {
+  const k = keyOf(aisle, name), l = list();
+  if (l[k]) { delete l[k]; send({ op: "set", store: st_(), aisle, item: name, status: "" }); }
+  else { l[k] = newItem(aisle, name); push(l[k]); }
+  save(); render();
+}
+function setDone(k, done) {
+  const it = list()[k]; it.done = done; push(it); save(); render();
+}
+function addCustom(aisle, name) {
+  name = name.trim(); if (!name) return;
+  const a = store().aisles.find(x => x.name === aisle);
+  const isNew = !itemsOf(a).some(i => i.toLowerCase() === name.toLowerCase());
+  if (isNew) customOf(aisle).push(name);
+  const it = list()[keyOf(aisle, name)] = newItem(aisle, name);
+  push(it, { custom: isNew ? true : undefined });
+  save(); render();
+}
+
+// ---- quantity / unit / details sheet ----
+const UNITS = ["lb", "oz", "dozen", "pack", "bag", "box", "can", "bottle", "jar"];
+const QUICK = [1, 2, 3, 4, 6, 12];
+let editing = null, draft = null;
+const remembered = name => (state.details ||= {})[name.toLowerCase()] ||= [];
+function openSheet(k) {
+  editing = k; const it = list()[k]; draft = { qty: it.qty, unit: it.unit, detail: it.detail };
+  $("#shName").textContent = it.name; drawSheet(); $("#sheetBg").classList.add("open");
+}
+function closeSheet() { $("#sheetBg").classList.remove("open"); editing = null; }
+function fmt(n) { return String(Math.round(n * 100) / 100); }
+function drawSheet() {
+  $("#qVal").value = draft.qty; $("#uVal").value = draft.unit; $("#dVal").value = draft.detail;
+  $("#qQuick").innerHTML = QUICK.map(n => `<button type="button" data-q="${n}" class="${draft.qty === n ? "on" : ""}">${n}</button>`).join("");
+  $("#uQuick").innerHTML = UNITS.map(u => `<button type="button" data-u="${u}" class="${draft.unit === u ? "on" : ""}">${u}</button>`).join("");
+  const it = list()[editing], sug = remembered(it.name);
+  $("#dQuick").innerHTML = sug.map(d => `<button type="button" data-d="${esc(d)}" class="${draft.detail === d ? "on" : ""}">${esc(d)}</button>`).join("");
+}
+function readQty() { const n = parseFloat($("#qVal").value); return isFinite(n) && n > 0 ? n : 1; }
+$("#qMinus").onclick = () => { draft.qty = Math.max(0.5, readQty() - (readQty() > 1 ? 1 : 0.5)); draft.qty = +fmt(draft.qty); draft.unit = $("#uVal").value; draft.detail = $("#dVal").value; drawSheet(); };
+$("#qPlus").onclick = () => { draft.qty = +fmt(readQty() + (readQty() >= 1 ? 1 : 0.5)); draft.unit = $("#uVal").value; draft.detail = $("#dVal").value; drawSheet(); };
+$("#qQuick").onclick = e => { if (e.target.dataset.q) { draft.qty = +e.target.dataset.q; draft.unit = $("#uVal").value; draft.detail = $("#dVal").value; drawSheet(); } };
+$("#uQuick").onclick = e => { const u = e.target.dataset.u; if (u) { draft.qty = readQty(); draft.detail = $("#dVal").value; draft.unit = draft.unit === u ? "" : u; drawSheet(); } };
+$("#dQuick").onclick = e => { if (e.target.dataset.d) { draft.qty = readQty(); draft.unit = $("#uVal").value; draft.detail = e.target.dataset.d; drawSheet(); } };
+$("#shSave").onclick = () => {
+  const it = list()[editing]; if (!it) return closeSheet();
+  it.qty = readQty(); it.unit = $("#uVal").value.trim(); it.detail = $("#dVal").value.trim();
+  if (it.detail) { const r = remembered(it.name); if (!r.includes(it.detail)) r.push(it.detail); }
+  push(it); save(); closeSheet(); render();
+};
+$("#shRemove").onclick = () => { const it = list()[editing]; if (it) toggle(it.aisle, it.name); closeSheet(); };
+$("#sheetBg").onclick = e => { if (e.target.id === "sheetBg") closeSheet(); };
+
+function removeCustom(aisle, name) {
+  const c = customOf(aisle); c.splice(c.indexOf(name), 1);
+  delete list()[keyOf(aisle, name)];
+  send({ op: "removeCustom", store: st_(), aisle, item: name }); save(); render();
+}
+
+let q = "";
+function renderPlan() {
+  const ql = q.toLowerCase();
+  if (!store().aisles.length) { $("#app").innerHTML = `<div class="empty">This store has no aisles yet.<br>Add some under “Stores”.</div>`; return; }
+  let html = `<input id="search" type="search" placeholder="Filter items…" value="${esc(q)}">`;
+  for (const a of store().aisles) {
+    const all = itemsOf(a);
+    const shown = all.filter(i => !ql || i.toLowerCase().includes(ql));
+    if (ql && !shown.length) continue;
+    const chips = shown.map(n => {
+      const sel = list()[keyOf(a.name, n)];
+      const isCustom = customOf(a.name).includes(n);
+      const extra = sel ? `${qtyLabel(sel) ? `<span class="badge">${esc(String(qtyLabel(sel)))}</span>` : ""}${sel.detail ? `<small>${esc(sel.detail)}</small>` : ""}<span class="edit" data-edit="1" title="Quantity and details">✎</span>` : "";
+      return `<span class="chip ${sel ? "sel" : ""}" data-a="${esc(a.name)}" data-n="${esc(n)}">${esc(n)}${extra}${isCustom ? `<span class="x" data-rm="1" title="Remove custom item">✕</span>` : ""}</span>`;
+    }).join("");
+    html += `<section class="aisle"><h2>${esc(a.name)}</h2><div class="items">${chips}</div>
+      <form class="add" data-a="${esc(a.name)}"><input type="text" placeholder="Add item to ${esc(a.name)}"><button>Add</button></form></section>`;
+  }
+  $("#app").innerHTML = html;
+  const s = $("#search");
+  s.oninput = e => { q = e.target.value; const p = e.target.selectionStart; renderPlan(); const n = $("#search"); n.focus(); n.setSelectionRange(p, p); };
+  document.querySelectorAll(".chip").forEach(c => c.onclick = e => {
+    if (e.target.dataset.rm) removeCustom(c.dataset.a, c.dataset.n);
+    else if (e.target.dataset.edit) openSheet(keyOf(c.dataset.a, c.dataset.n));
+    else toggle(c.dataset.a, c.dataset.n);
+  });
+  document.querySelectorAll("form.add").forEach(f => f.onsubmit = e => {
+    e.preventDefault(); addCustom(f.dataset.a, f.querySelector("input").value);
+  });
+}
+
+function renderShop() {
+  const l = list(), all = Object.values(l), picked = all.filter(i => i.done).length, show = !!state.showPicked;
+  let html = "", any = false;
+  for (const a of store().aisles) {
+    const need = all.filter(i => i.aisle === a.name);
+    const vis = show ? need : need.filter(i => !i.done);
+    if (!vis.length) continue;
+    any = true;
+    const left = need.filter(i => !i.done).length;
+    html += `<section class="aisle shop ${left ? "" : "complete"}"><h2>${esc(a.name)}<small>${left} left</small></h2><ul>` +
+      vis.map(i => `<li class="${i.done ? "done" : ""}" data-k="${esc(keyOf(i.aisle, i.name))}"><input type="checkbox" ${i.done ? "checked" : ""}><span class="t">${esc(i.name)}${qtyLabel(i) ? `<span class="q">${esc(String(qtyLabel(i)))}</span>` : ""}${i.detail ? `<span class="d">${esc(i.detail)}</span>` : ""}</span></li>`).join("") + `</ul></section>`;
+  }
+  const toggleBtn = picked ? `<div style="text-align:right;margin-bottom:10px"><button class="btn ghost" id="showPicked">${show ? "Hide picked" : "Show picked"} (${picked})</button></div>` : "";
+  const empty = !all.length ? `Your list is empty.<br>Use “Build list” to add items.` : `All items picked 🎉<br>Tap “Show picked” to review them.`;
+  $("#app").innerHTML = toggleBtn + (any ? html : `<div class="empty">${empty}</div>`);
+  const sp = $("#showPicked"); if (sp) sp.onclick = () => { state.showPicked = !state.showPicked; save(); render(); };
+  document.querySelectorAll(".shop li").forEach(li => li.onclick = () => {
+    setDone(li.dataset.k, !list()[li.dataset.k].done);
+  });
+}
+
+// ---- Manage stores ----
+const PALETTE = ["#c62828", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a", "#00838f", "#ad1457", "#4e342e"];
+const DEFAULT_COLORS = { hannaford: "#c62828", shaws: "#ef6c00" };
+function ensureColors() {
+  state.stores.forEach(st => { if (st.id === "shaws" && st.color === "#1565c0") st.color = DEFAULT_COLORS.shaws; }); // earlier default
+  state.stores.forEach((st, i) => { if (!st.color) st.color = DEFAULT_COLORS[st.id] || PALETTE.find(c => !state.stores.some(x => x.color === c)) || PALETTE[i % PALETTE.length]; });
+}
+function applyTheme() {
+  const c = (state.tab === "manage" && editStore ? state.stores.find(x => x.id === editStore) : store()).color;
+  document.documentElement.style.setProperty("--g", c);
+  document.querySelector('meta[name="theme-color"]').content = c;
+}
+const uniq = (arr) => { const seen = new Set(); return arr.filter(x => { const k = x.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); };
+function dropListEntries(pred) {
+  for (const sid of Object.keys(state.lists)) for (const k of Object.keys(state.lists[sid])) if (pred(sid, state.lists[sid][k])) delete state.lists[sid][k];
+}
+let editStore = null; // id of the store open in the Stores editor (UI only)
+function refreshStoreChip() {
+  const st = store();
+  $("#storeChip").innerHTML = `<span class="dot" style="background:${st.color}"></span><span class="n">${esc(st.name)}</span><span>▾</span>`;
+}
+function openPicker() {
+  $("#pickList").innerHTML = state.stores.map(s => `<button class="prow" data-id="${s.id}"><span class="dot" style="background:${s.color}"></span><span class="n">${esc(s.name)}</span>${s.id === state.store ? '<span class="chk">✓</span>' : ""}</button>`).join("") +
+    `<button class="prow" data-manage="1"><span class="n" style="color:var(--g)">⚙ Manage stores…</span></button>`;
+  $("#pickBg").classList.add("open");
+}
+const closePicker = () => $("#pickBg").classList.remove("open");
+$("#pickBg").onclick = e => {
+  if (e.target.id === "pickBg") return closePicker();
+  const b = e.target.closest(".prow"); if (!b) return;
+  closePicker();
+  if (b.dataset.manage) { state.tab = "manage"; editStore = null; }
+  else state.store = b.dataset.id;
+  save(); render(); window.scrollTo(0, 0);
+};
+
+function renderManage() {
+  if (editStore && !state.stores.some(x => x.id === editStore)) editStore = null;
+  editStore ? renderStoreEditor() : renderStoreList();
+}
+function renderStoreList() {
+  let html = `<section class="aisle mgr"><h2 style="margin:-12px -12px 8px">Add store</h2>
+    <form id="addStore"><input type="text" placeholder="Store name">
+    <label>Aisles</label><select id="copyFrom" style="width:100%;padding:9px;border-radius:8px;border:1px solid var(--line)"><option value="">Start empty</option>${state.stores.map(x => `<option value="${x.id}">Copy aisles from ${esc(x.name)}</option>`).join("")}</select>
+    <div class="actions"><button class="btn">Add store</button></div></form></section>
+    <section class="aisle">${state.stores.map(x => `<div class="storecard" data-id="${x.id}" style="${x.id !== state.stores[0].id ? "border-top:1px solid var(--line)" : ""}"><span class="dot" style="background:${x.color}"></span><span class="n">${esc(x.name)}<small>${x.aisles.length} aisles</small></span>${x.id === state.store ? '<span class="pill">Shopping here</span>' : ""}<span style="color:var(--mute)">›</span></div>`).join("")}</section>
+    <div class="actions" style="justify-content:center;margin:16px 0"><button class="btn danger" id="reset">Reset stores to original sheet data</button></div>`;
+  $("#app").innerHTML = html;
+  document.querySelectorAll(".storecard").forEach(c => c.onclick = () => { editStore = c.dataset.id; render(); window.scrollTo(0, 0); });
+  $("#addStore").onsubmit = e => {
+    e.preventDefault(); const v = e.target.querySelector("input[type=text]").value.trim(); if (!v) return;
+    const src = state.stores.find(x => x.id === $("#copyFrom").value);
+    const ns = { id: "s" + Date.now().toString(36), name: v, aisles: src ? src.aisles.map(a => ({ name: a.name, items: itemsOf(a, src.id).slice() })) : [] };
+    state.stores.push(ns); ensureColors(); editStore = ns.id; save(); render(); window.scrollTo(0, 0);
+  };
+  $("#reset").onclick = () => {
+    if (!confirm("Replace all stores and aisles with the original sheet data? Your lists will be cleared.")) return;
+    state.stores = clone(STORES); ensureColors(); state.lists = {}; state.custom = {}; state.store = state.stores[0].id; editStore = null;
+    save(); render();
+  };
+}
+function renderStoreEditor() {
+  const st = state.stores.find(x => x.id === editStore);
+  let html = `<button class="back" id="back">‹ All stores</button>
+    <section class="aisle mgr"><h2 style="margin:-12px -12px 8px">Store</h2>
+    <label>Store name</label><input type="text" id="storeName" value="${esc(st.name)}">
+    <label>Store color</label>
+    <div class="swatches">${PALETTE.map(c => `<button type="button" data-c="${c}" class="${c === st.color ? "on" : ""}" style="background:${c}" aria-label="${c}"></button>`).join("")}<input type="color" id="colorPick" value="${st.color}" aria-label="Custom color"></div>
+    <div class="actions">
+      ${st.id !== state.store ? `<button class="btn" id="useStore">Shop at this store</button>` : ""}
+      <button class="btn danger" id="delStore" ${state.stores.length < 2 ? "disabled" : ""}>Delete this store</button>
+    </div></section>
+    <p style="color:var(--mute);margin:4px 2px 10px">Aisles are listed in walking order. Items: one per line.</p>`;
+  st.aisles.forEach((a, i) => {
+    html += `<section class="aisle mgr" data-i="${i}"><h2 style="margin:-12px -12px 8px"><span>Aisle ${i + 1}</span>
+      <span class="tools"><button data-act="up" ${i === 0 ? "disabled" : ""}>↑</button><button data-act="down" ${i === st.aisles.length - 1 ? "disabled" : ""}>↓</button><button data-act="del">✕</button></span></h2>
+      <label>Aisle name</label><input type="text" class="an" value="${esc(a.name)}">
+      <label>Items</label><textarea class="ai">${esc(itemsOf(a, st.id).join("\n"))}</textarea></section>`;
+  });
+  html += `<section class="aisle mgr"><h2 style="margin:-12px -12px 8px">Add aisle</h2>
+    <form id="addAisle" class="add" style="padding:0"><input type="text" placeholder="Aisle name (e.g. #14 or Bakery)"><button>Add</button></form></section>`;
+  $("#app").innerHTML = html;
+
+  const sl = () => (state.lists[st.id] ||= {});
+  $("#back").onclick = () => { editStore = null; render(); window.scrollTo(0, 0); };
+  $("#storeName").onchange = e => { const v = e.target.value.trim(); if (!v) { e.target.value = st.name; return; } st.name = v; save(); refreshStoreChip(); };
+  const setColor = c => { st.color = c; save(); applyTheme(); refreshStoreChip(); render(); };
+  document.querySelectorAll(".swatches button").forEach(b => b.onclick = () => setColor(b.dataset.c));
+  $("#colorPick").onchange = e => setColor(e.target.value);
+  const use = $("#useStore"); if (use) use.onclick = () => { state.store = st.id; save(); refreshStoreChip(); render(); };
+  $("#delStore").onclick = () => {
+    if (!confirm(`Delete “${st.name}” and its list?`)) return;
+    state.stores = state.stores.filter(x => x.id !== st.id);
+    delete state.lists[st.id]; delete state.custom[st.id];
+    send({ op: "clear", store: st.id });
+    if (state.store === st.id) state.store = state.stores[0].id;
+    editStore = null; save(); refreshStoreChip(); render();
+  };
+  document.querySelectorAll("section.mgr[data-i]").forEach(sec => {
+    const i = +sec.dataset.i, a = st.aisles[i];
+    sec.querySelector(".an").onchange = e => {
+      const v = e.target.value.trim();
+      if (!v || st.aisles.some((x, j) => j !== i && x.name.toLowerCase() === v.toLowerCase())) { alert("Aisle names must be non-empty and unique."); e.target.value = a.name; return; }
+      const old = a.name, l = sl();
+      for (const k of Object.keys(l)) if (l[k].aisle === old) { const it = l[k]; delete l[k]; it.aisle = v; l[keyOf(v, it.name)] = it; }
+      const c = (state.custom[st.id] ||= {}); if (c[old]) { c[v] = c[old]; delete c[old]; }
+      a.name = v; save();
+    };
+    sec.querySelector(".ai").onchange = e => {
+      const lines = uniq(e.target.value.split("\n").map(x => x.trim()).filter(Boolean));
+      a.items = lines; (state.custom[st.id] ||= {})[a.name] = [];
+      dropListEntries((sid, it) => sid === st.id && it.aisle === a.name && !lines.includes(it.name));
+      e.target.value = lines.join("\n"); save();
+    };
+    sec.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+      const act = b.dataset.act;
+      if (act === "del") {
+        if (!confirm(`Delete aisle “${a.name}”?`)) return;
+        st.aisles.splice(i, 1); dropListEntries((sid, it) => sid === st.id && it.aisle === a.name);
+        delete (state.custom[st.id] || {})[a.name];
+      } else { const j = act === "up" ? i - 1 : i + 1; [st.aisles[i], st.aisles[j]] = [st.aisles[j], st.aisles[i]]; }
+      save(); render();
+    });
+  });
+  $("#addAisle").onsubmit = e => {
+    e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (!v) return;
+    if (st.aisles.some(x => x.name.toLowerCase() === v.toLowerCase())) { alert("That aisle already exists."); return; }
+    st.aisles.push({ name: v, items: [] }); save(); render();
+    window.scrollTo(0, document.body.scrollHeight);
+  };
+}
+
+function render() {
+  applyTheme();
+  refreshStoreChip();
+  $("#tabPlan").classList.toggle("on", state.tab === "plan");
+  $("#tabShop").classList.toggle("on", state.tab === "shop");
+  $("#tabManage").classList.toggle("on", state.tab === "manage");
+  $("#storeChip").style.display = state.tab === "manage" ? "none" : "";
+  document.querySelector(".bar").style.display = state.tab === "manage" ? "none" : "";
+  document.body.style.paddingBottom = state.tab === "manage" ? "20px" : "";
+  const items = Object.values(list());
+  $("#count").textContent = `${items.filter(i => !i.done).length} to get · ${items.length} total`;
+  ({ plan: renderPlan, shop: renderShop, manage: renderManage })[state.tab]();
+}
+
+ensureColors(); refreshStoreChip();
+$("#storeChip").onclick = openPicker;
+$("#tabPlan").onclick = () => { editStore = null; state.tab = "plan"; save(); render(); window.scrollTo(0, 0); };
+$("#tabShop").onclick = () => { editStore = null; state.tab = "shop"; save(); render(); window.scrollTo(0, 0); };
+$("#tabManage").onclick = () => { editStore = null; state.tab = "manage"; save(); render(); window.scrollTo(0, 0); };
+$("#clear").onclick = () => { if (confirm("Clear the list for this store?")) { state.lists[state.store] = {}; send({ op: "clear", store: state.store }); save(); render(); } };
+render();
+pull(); setInterval(pull, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
+</script>
+</body>
+</html>
