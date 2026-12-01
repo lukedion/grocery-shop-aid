@@ -17,7 +17,7 @@ function doGet() {
     .map(r => [String(r[0]), String(r[1]), String(r[2]), String(r[3]), String(r[4]), String(r[6]), String(r[7]), String(r[8])]);
   const sr = storesSheet_().getDataRange().getValues().filter(r => r[1] !== '');
   const stores = sr.length ? sr.map(r => JSON.parse(r[2])) : null;
-  const storesAt = sr.length ? String(sr[0][3]) : '';
+  const storesAt = sr.length ? (sr[0][3] instanceof Date ? sr[0][3].toISOString() : String(sr[0][3])) : '';
   return json_({ rows: rows, stores: stores, storesAt: storesAt });
 }
 

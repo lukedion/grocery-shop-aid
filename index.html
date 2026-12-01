@@ -163,7 +163,7 @@ async function pull() {
       if (!state.stores.some(s => s.id === state.store)) state.store = state.stores[0].id;
     } else if (!stores && stripStores(state.stores) !== stripStores(STORES)) syncStores();   // seed the sheet from edited local stores
     if (firstPull) { firstPull = false; state.store = defaultId(); }
-    if (JSON.stringify([lists, custom, state.stores]) !== before || state.store !== prevStore && !document.activeElement?.matches("input,textarea") && state.tab !== "manage") { save(); render(); }
+    if ((JSON.stringify([lists, custom, state.stores]) !== before || state.store !== prevStore) && !document.activeElement?.matches("input,textarea,select") && state.tab !== "manage") { save(); const y = scrollY; render(); scrollTo(0, y); }
     setStatus("ok");
   } catch (e) { setStatus("offline"); }
 }
@@ -210,7 +210,9 @@ function addCustom(aisle, name) {
   if (isNew) customOf(aisle).push(name);
   const it = list()[keyOf(aisle, name)] = newItem(aisle, name);
   push(it, { custom: isNew ? true : undefined });
-  save(); render();
+  save(); const y = scrollY; render(); scrollTo(0, y);
+  const again = [...document.querySelectorAll("form.add")].find(f => f.dataset.a === aisle);   // keep typing: refocus the add box
+  if (again) again.querySelector("input").focus({ preventScroll: true });
 }
 
 // ---- quantity / unit / details sheet ----
