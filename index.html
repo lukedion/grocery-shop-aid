@@ -186,7 +186,7 @@ async function pull() {
       if (!state.stores.some(s => s.id === state.store)) state.store = state.stores[0].id;
     } else if (!stores && stripStores(state.stores) !== stripStores(STORES)) syncStores();   // seed the sheet from edited local stores
     if (firstPull) { firstPull = false; state.store = defaultId(); }
-    if ((JSON.stringify([lists, custom, state.stores]) !== before || state.store !== prevStore) && !document.activeElement?.matches("input,textarea,select") && state.tab !== "manage") { save(); const y = scrollY; render(); scrollTo(0, y); }
+    if ((JSON.stringify([lists, custom, state.stores]) !== before || state.store !== prevStore) && !document.activeElement?.matches("input,textarea,select") && (state.tab !== "manage" || !editStore)) { save(); const y = scrollY; render(); scrollTo(0, y); }
     setStatus("ok");
   } catch (e) { setStatus("offline"); }
 }
