@@ -76,7 +76,7 @@
     #aisleList[data-drop]::before { border-color:Highlight; }
     #aisleList[data-drop]::after { background:Highlight; }
   }
-  section.aisle.grabbed { position:relative; z-index:10; scale:1.015; box-shadow:0 10px 26px rgba(0,0,0,.18); pointer-events:none; opacity:.96; }
+  section.aisle.grabbed { position:relative; z-index:10; scale:1.015; box-shadow:0 10px 26px rgba(0,0,0,.18); opacity:.96; }
   body.dragging, body.dragging * { cursor:grabbing !important; }
   .mgr .actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
   .btn.danger { background:#fff; color:#b3261e; border:1px solid #b3261e; }
@@ -542,6 +542,7 @@ function enableAisleDrag(listEl, st) {
       anim.onfinish = anim.oncancel = done;
     });
     if (!pendingAnims) item.classList.remove("grabbed");
+    else setTimeout(() => { if (myGen === gen) item.classList.remove("grabbed"); }, 300);
   }
   function endDrag(commit) {
     if (!drag) return;
@@ -560,7 +561,7 @@ function enableAisleDrag(listEl, st) {
     const others = kids.filter(x => x !== item);
     const newIdx = ref ? others.indexOf(ref) : others.length;
     animateMove(item, () => {
-      moveNode(listEl, item, ref);
+      moveNode(item, ref);
       const [moved] = st.aisles.splice(oldIdx, 1);
       st.aisles.splice(newIdx, 0, moved);
       syncOrder();
@@ -600,11 +601,12 @@ function enableAisleDrag(listEl, st) {
     if (!handle || e.button !== 0 || drag) return;
     const item = handle.closest("section.mgr");
     if (!item) return;
+    if (document.activeElement?.matches("input,textarea")) document.activeElement.blur();
+    e.preventDefault();
     gen++;
     item.getAnimations().forEach(a => a.finish());
     drag = { item, handle, pointerId: e.pointerId, startY: e.clientY, lastY: e.clientY, startScrollY: window.scrollY, ref: item.nextElementSibling, raf: 0, lastT: 0 };
-    handle.setPointerCapture(e.pointerId);
-    handle.addEventListener("lostpointercapture", () => { if (drag && drag.handle === handle) endDrag(false); }, { once: true });
+    try { handle.setPointerCapture(e.pointerId); } catch {}
     document.body.classList.add("dragging");
     item.classList.add("grabbed");
     document.addEventListener("pointermove", onMove);
