@@ -53,8 +53,31 @@
   .mgr label { display:block; font-size:13px; color:var(--mute); margin:8px 0 4px; }
   .mgr input[type=text], .mgr textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
   .mgr textarea { min-height:110px; resize:vertical; }
-  .mgr h2 .tools { display:flex; gap:4px; }
+  .mgr h2 .tools { display:flex; gap:4px; align-items:center; }
   .mgr h2 .tools button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:2px 9px; }
+  .mgr h2 .tools button.chev { transition:transform .15s; }
+  .mgr.collapsed h2 .tools button.chev { transform:rotate(-90deg); }
+  .mgr h2 .title { display:flex; align-items:center; gap:8px; min-width:0; }
+  .mgr h2 .asub { color:var(--mute); font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mgr:not(.collapsed) h2 .asub { display:none; }
+  .mgr.collapsed h2 { margin:-12px !important; }
+  .mgr.collapsed .abody { display:none; }
+  .aisle-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 2px 10px; flex-wrap:wrap; }
+  .aisle-bar p { margin:0; color:var(--mute); font-size:14px; flex:1 1 200px; }
+  .aisle-bar .bulk { display:flex; gap:6px; }
+  .aisle-bar .bulk .btn { padding:5px 10px; font-size:13px; }
+  .drag { cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; color:var(--mute); padding:2px 6px; margin:-2px 0 -2px -4px; border-radius:6px; font-size:16px; line-height:1; letter-spacing:-2px; }
+  .drag:hover { background:rgba(0,0,0,.06); color:var(--ink); }
+  #aisleList { position:relative; }
+  #aisleList[data-drop]::before, #aisleList[data-drop]::after { content:""; position:fixed; pointer-events:none; z-index:15; }
+  #aisleList[data-drop]::before { left:calc(var(--drop-x) - 5px); top:calc(var(--drop-y) - 5px); width:10px; height:10px; border-radius:50%; background:#fff; border:2.5px solid var(--g); box-sizing:border-box; }
+  #aisleList[data-drop]::after { left:calc(var(--drop-x) + 5px); top:calc(var(--drop-y) - 1.5px); width:calc(var(--drop-w) - 5px); height:3px; border-radius:2px; background:var(--g); }
+  @media (forced-colors:active) {
+    #aisleList[data-drop]::before { border-color:Highlight; }
+    #aisleList[data-drop]::after { background:Highlight; }
+  }
+  section.aisle.grabbed { position:relative; z-index:10; scale:1.015; box-shadow:0 10px 26px rgba(0,0,0,.18); pointer-events:none; opacity:.96; }
+  body.dragging, body.dragging * { cursor:grabbing !important; }
   .mgr .actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
   .btn.danger { background:#fff; color:#b3261e; border:1px solid #b3261e; }
   .chip .badge { margin-left:8px; background:rgba(255,255,255,.25); border-radius:999px; padding:0 7px; font-size:13px; font-weight:700; }
@@ -323,12 +346,16 @@ function dropListEntries(pred) {
   for (const sid of Object.keys(state.lists)) for (const k of Object.keys(state.lists[sid])) if (pred(sid, state.lists[sid][k])) delete state.lists[sid][k];
 }
 let editStore = null; // id of the store open in the Stores editor (UI only)
+const collapsedAisles = new WeakSet();
 function refreshStoreChip() {
   const st = store();
   $("#storeChip").innerHTML = `<span class="dot" style="background:${st.color}"></span><span class="n">${esc(st.name)}</span>${st.id === defaultId() ? "<span style='color:#f0b400'>★</span>" : ""}<span>▾</span>`;
 }
 function openPicker() {
-  $("#pickList").innerHTML = state.stores.map(s => `<button class="prow" data-id="${s.id}"><span class="dot" style="background:${s.color}"></span><span class="n">${esc(s.name)}${s.id === defaultId() ? DBADGE : ""}</span>${s.id === state.store ? '<span class="chk">✓</span>' : ""}</button>`).join("") +
+  $("#pickList").innerHTML = state.stores.map(s => {
+    const count = Object.keys(state.lists[s.id] || {}).length;
+    return `<button class="prow" data-id="${s.id}"><span class="dot" style="background:${s.color}"></span><span class="n">${esc(s.name)} (${count})${s.id === defaultId() ? DBADGE : ""}</span>${s.id === state.store ? '<span class="chk">✓</span>' : ""}</button>`;
+  }).join("") +
     `<button class="prow" data-manage="1"><span class="n" style="color:var(--g)">⚙ Manage stores…</span></button>`;
   $("#pickBg").classList.add("open");
 }
@@ -379,14 +406,15 @@ function renderStoreEditor() {
       ${st.id !== defaultId() ? `<button class="btn" id="mkDefault">Make default store</button>` : `<span class="dbadge">★ Default</span>`}
       <button class="btn danger" id="delStore" ${state.stores.length < 2 ? "disabled" : ""}>Delete this store</button>
     </div></section>
-    <p style="color:var(--mute);margin:4px 2px 10px">Aisles are listed in walking order. Items: one per line.</p>`;
+    <div class="aisle-bar"><p>Aisles are listed in walking order. Drag ⋮⋮ or use arrows to reorder.</p>${st.aisles.length ? `<div class="bulk"><button type="button" class="btn ghost" id="expandAll">Expand all</button><button type="button" class="btn ghost" id="collapseAll">Collapse all</button></div>` : ""}</div><div id="aisleList">`;
   st.aisles.forEach((a, i) => {
-    html += `<section class="aisle mgr" data-i="${i}"><h2 style="margin:-12px -12px 8px"><span>Aisle ${i + 1}</span>
-      <span class="tools"><button data-act="up" ${i === 0 ? "disabled" : ""}>↑</button><button data-act="down" ${i === st.aisles.length - 1 ? "disabled" : ""}>↓</button><button data-act="del">✕</button></span></h2>
-      <label>Aisle name</label><input type="text" class="an" value="${esc(a.name)}">
-      <label>Items</label><textarea class="ai">${esc(itemsOf(a, st.id).join("\n"))}</textarea></section>`;
+    const col = collapsedAisles.has(a);
+    html += `<section class="aisle mgr${col ? " collapsed" : ""}" data-i="${i}"><h2 style="margin:-12px -12px 8px"><span class="title"><span class="drag" aria-hidden="true" title="Drag to reorder">⋮⋮</span><span class="aname">Aisle ${i + 1}</span><span class="asub">· ${esc(a.name)}</span></span>
+      <span class="tools"><button type="button" class="chev" data-act="toggle" aria-expanded="${!col}" aria-label="${col ? "Expand" : "Collapse"} aisle">▾</button><button data-act="up" ${i === 0 ? "disabled" : ""}>↑</button><button data-act="down" ${i === st.aisles.length - 1 ? "disabled" : ""}>↓</button><button data-act="del">✕</button></span></h2>
+      <div class="abody"><label>Aisle name</label><input type="text" class="an" value="${esc(a.name)}">
+      <label>Items</label><textarea class="ai">${esc(itemsOf(a, st.id).join("\n"))}</textarea></div></section>`;
   });
-  html += `<section class="aisle mgr"><h2 style="margin:-12px -12px 8px">Add aisle</h2>
+  html += `</div><section class="aisle mgr"><h2 style="margin:-12px -12px 8px">Add aisle</h2>
     <form id="addAisle" class="add" style="padding:0"><input type="text" placeholder="Aisle name (e.g. #14 or Bakery)"><button>Add</button></form></section>`;
   $("#app").innerHTML = html;
 
@@ -406,24 +434,32 @@ function renderStoreEditor() {
     if (state.store === st.id) state.store = state.stores[0].id;
     editStore = null; saveStores(); refreshStoreChip(); render();
   };
-  document.querySelectorAll("section.mgr[data-i]").forEach(sec => {
-    const i = +sec.dataset.i, a = st.aisles[i];
+  document.querySelectorAll("#aisleList section.mgr[data-i]").forEach(sec => {
+    const idx = () => +sec.dataset.i;
     sec.querySelector(".an").onchange = e => {
-      const v = e.target.value.trim();
+      const i = idx(), a = st.aisles[i], v = e.target.value.trim();
       if (!v || st.aisles.some((x, j) => j !== i && x.name.toLowerCase() === v.toLowerCase())) { alert("Aisle names must be non-empty and unique."); e.target.value = a.name; return; }
       const old = a.name, l = sl();
       for (const k of Object.keys(l)) if (l[k].aisle === old) { const it = l[k]; delete l[k]; it.aisle = v; l[keyOf(v, it.name)] = it; }
       const c = (state.custom[st.id] ||= {}); if (c[old]) { c[v] = c[old]; delete c[old]; }
-      a.name = v; saveStores();
+      a.name = v; sec.querySelector(".asub").textContent = "· " + v; saveStores();
     };
     sec.querySelector(".ai").onchange = e => {
+      const a = st.aisles[idx()];
       const lines = uniq(e.target.value.split("\n").map(x => x.trim()).filter(Boolean));
       a.items = lines; (state.custom[st.id] ||= {})[a.name] = [];
       dropListEntries((sid, it) => sid === st.id && it.aisle === a.name && !lines.includes(it.name));
       e.target.value = lines.join("\n"); saveStores();
     };
     sec.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
-      const act = b.dataset.act;
+      const i = idx(), a = st.aisles[i], act = b.dataset.act;
+      if (act === "toggle") {
+        const col = !sec.classList.toggle("collapsed");
+        if (col) collapsedAisles.delete(a); else collapsedAisles.add(a);
+        b.setAttribute("aria-expanded", String(col));
+        b.setAttribute("aria-label", col ? "Collapse aisle" : "Expand aisle");
+        return;
+      }
       if (act === "del") {
         if (!confirm(`Delete aisle “${a.name}”?`)) return;
         st.aisles.splice(i, 1); dropListEntries((sid, it) => sid === st.id && it.aisle === a.name);
@@ -432,12 +468,151 @@ function renderStoreEditor() {
       saveStores(); render();
     });
   });
+  const setAllCollapsed = col => {
+    document.querySelectorAll("#aisleList section.mgr[data-i]").forEach(sec => {
+      const a = st.aisles[+sec.dataset.i], b = sec.querySelector(".chev");
+      sec.classList.toggle("collapsed", col);
+      if (col) collapsedAisles.add(a); else collapsedAisles.delete(a);
+      b.setAttribute("aria-expanded", String(!col));
+      b.setAttribute("aria-label", col ? "Expand aisle" : "Collapse aisle");
+    });
+  };
+  const expAll = $("#expandAll"), colAll = $("#collapseAll");
+  if (expAll) expAll.onclick = () => setAllCollapsed(false);
+  if (colAll) colAll.onclick = () => setAllCollapsed(true);
+  enableAisleDrag($("#aisleList"), st);
   $("#addAisle").onsubmit = e => {
     e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (!v) return;
     if (st.aisles.some(x => x.name.toLowerCase() === v.toLowerCase())) { alert("That aisle already exists."); return; }
     st.aisles.push({ name: v, items: [] }); saveStores(); render();
     window.scrollTo(0, document.body.scrollHeight);
   };
+}
+
+function enableAisleDrag(listEl, st) {
+  if (!listEl || listEl.children.length < 2) return;
+  const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const moveNode = (item, ref) => "moveBefore" in Element.prototype ? listEl.moveBefore(item, ref) : ref ? ref.before(item) : listEl.append(item);
+  let drag = null, gen = 0;
+
+  function clearMarker() {
+    delete listEl.dataset.drop;
+    ["--drop-x", "--drop-y", "--drop-w"].forEach(p => listEl.style.removeProperty(p));
+  }
+  function updateDrop() {
+    if (!drag) return;
+    const { item, lastY } = drag, kids = [...listEl.children], lr = listEl.getBoundingClientRect();
+    const relY = Math.max(0, Math.min(listEl.clientHeight, lastY - lr.top - listEl.clientTop));
+    const ref = kids.find(el => relY < el.offsetTop + el.offsetHeight / 2) || null;
+    drag.ref = ref;
+    if (ref === item || ref === item.nextElementSibling) return clearMarker();
+    const idx = ref ? kids.indexOf(ref) : kids.length;
+    const prev = kids[idx - 1], next = kids[idx];
+    const y = prev && next ? (prev.getBoundingClientRect().bottom + next.getBoundingClientRect().top) / 2
+      : prev ? prev.getBoundingClientRect().bottom + 6 : next.getBoundingClientRect().top - 6;
+    listEl.dataset.drop = "1";
+    listEl.style.setProperty("--drop-x", lr.left + "px");
+    listEl.style.setProperty("--drop-y", y + "px");
+    listEl.style.setProperty("--drop-w", lr.width + "px");
+  }
+  function syncOrder() {
+    const kids = [...listEl.children], n = kids.length;
+    kids.forEach((sec, i) => {
+      sec.dataset.i = i;
+      sec.querySelector(".aname").textContent = `Aisle ${i + 1}`;
+      sec.querySelector('[data-act="up"]').disabled = i === 0;
+      sec.querySelector('[data-act="down"]').disabled = i === n - 1;
+    });
+  }
+  function animateMove(item, doMove) {
+    const kids = [...listEl.children], myGen = ++gen;
+    if (reducedMotion()) { item.style.translate = ""; doMove(); item.classList.remove("grabbed"); return; }
+    kids.forEach(s => s.getAnimations().forEach(a => a.finish()));
+    const before = new Map(kids.map(s => [s, s.getBoundingClientRect()]));
+    item.style.translate = "";
+    doMove();
+    item.scrollIntoView({ block: "nearest", inline: "nearest" });
+    let pendingAnims = 0;
+    const done = () => { if (--pendingAnims <= 0 && myGen === gen) item.classList.remove("grabbed"); };
+    kids.forEach(s => {
+      const b = before.get(s), a = s.getBoundingClientRect(), dx = b.left - a.left, dy = b.top - a.top;
+      if (!dx && !dy) return;
+      pendingAnims++;
+      const anim = s.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+      anim.onfinish = anim.oncancel = done;
+    });
+    if (!pendingAnims) item.classList.remove("grabbed");
+  }
+  function endDrag(commit) {
+    if (!drag) return;
+    const { item, ref, raf } = drag;
+    cancelAnimationFrame(raf);
+    drag = null;
+    document.body.classList.remove("dragging");
+    clearMarker();
+    document.removeEventListener("pointermove", onMove);
+    document.removeEventListener("pointerup", onUp);
+    document.removeEventListener("pointercancel", onCancel);
+    document.removeEventListener("keydown", onKey);
+    const isNoOp = !commit || ref === item || ref === item.nextElementSibling;
+    if (isNoOp) { animateMove(item, () => {}); return; }
+    const kids = [...listEl.children], oldIdx = +item.dataset.i;
+    const others = kids.filter(x => x !== item);
+    const newIdx = ref ? others.indexOf(ref) : others.length;
+    animateMove(item, () => {
+      moveNode(listEl, item, ref);
+      const [moved] = st.aisles.splice(oldIdx, 1);
+      st.aisles.splice(newIdx, 0, moved);
+      syncOrder();
+      saveStores();
+    });
+  }
+  function tickScroll(now) {
+    if (!drag) return;
+    const dt = Math.min(40, now - (drag.lastT || now)) / 1000;
+    drag.lastT = now;
+    const topEdge = ($("header")?.getBoundingClientRect().bottom || 0) + 48, botEdge = window.innerHeight - 48;
+    let vy = 0;
+    if (drag.lastY < topEdge) vy = -Math.min(720, (topEdge - drag.lastY) * 8);
+    else if (drag.lastY > botEdge) vy = Math.min(720, (drag.lastY - botEdge) * 8);
+    if (vy) {
+      const prevY = window.scrollY;
+      window.scrollBy(0, vy * dt);
+      if (window.scrollY !== prevY) {
+        drag.item.style.translate = `0 ${(drag.lastY - drag.startY) + (window.scrollY - drag.startScrollY)}px`;
+        updateDrop();
+      }
+    }
+    drag.raf = requestAnimationFrame(tickScroll);
+  }
+  function onMove(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    drag.lastY = e.clientY;
+    drag.item.style.translate = `0 ${(e.clientY - drag.startY) + (window.scrollY - drag.startScrollY)}px`;
+    updateDrop();
+  }
+  function onUp(e) { if (drag && e.pointerId === drag.pointerId) endDrag(true); }
+  function onCancel(e) { if (drag && e.pointerId === drag.pointerId) endDrag(false); }
+  function onKey(e) { if (drag && e.key === "Escape") { e.preventDefault(); endDrag(false); } }
+
+  listEl.addEventListener("pointerdown", e => {
+    const handle = e.target.closest(".drag");
+    if (!handle || e.button !== 0 || drag) return;
+    const item = handle.closest("section.mgr");
+    if (!item) return;
+    gen++;
+    item.getAnimations().forEach(a => a.finish());
+    drag = { item, handle, pointerId: e.pointerId, startY: e.clientY, lastY: e.clientY, startScrollY: window.scrollY, ref: item.nextElementSibling, raf: 0, lastT: 0 };
+    handle.setPointerCapture(e.pointerId);
+    handle.addEventListener("lostpointercapture", () => { if (drag && drag.handle === handle) endDrag(false); }, { once: true });
+    document.body.classList.add("dragging");
+    item.classList.add("grabbed");
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onCancel);
+    document.addEventListener("keydown", onKey);
+    drag.raf = requestAnimationFrame(tickScroll);
+  });
 }
 
 function render() {
